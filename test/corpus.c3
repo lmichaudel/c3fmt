@@ -289,3 +289,15 @@ fn void ternary_wrap() @test
 {
 	test("ternary_wrap", "test/corpus/ternary_wrap.c3", "test/corpus/ternary_wrap_f.c3");
 }
+
+fn void defer_catch() @test
+{
+	test("defer_catch", "test/corpus/defer_catch.c3", "test/corpus/defer_catch_f.c3");
+}
+
+fn void defer_catch_knr() @test
+{
+	Config conf = c3fmt::default_config();
+	conf.brace_style = K_AND_R;
+	test("defer_catch_knr", "test/corpus/defer_catch.c3", "test/corpus/defer_catch_knr_f.c3", conf);
+}

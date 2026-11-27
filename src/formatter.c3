@@ -2618,11 +2618,11 @@ fn void C3Fmt.process_node(
 				append_newline: node.has_child_of_type("compound_stmt")
 			);
 		case "defer_catch_ident":
+			// `(catch err)` is followed by the deferred statement: the body decides the layout.
 			self.process_composite(
 				node,
 				skip_space_type: { ")" },
-				skip_space_if_after: { "(" },
-				append_newline: true
+				skip_space_if_after: { "(" }
 			);
 		case "return_stmt":
 			self.process_composite(node, append_newline: true);
