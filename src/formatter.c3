@@ -461,6 +461,12 @@ fn void C3Fmt.close_brace(&self)
 
 faultdef NOT_FOUND;
 
+<* `faultdef`, `excuse` and `faultset` all introduce a faultdef_declaration. *>
+fn bool is_fault_keyword(String type)
+{
+	return type == "faultdef" || type == "excuse" || type == "faultset";
+}
+
 fn bool C3Fmt.has_trailing_comma(&self, TSNode node)
 {
 	TSNode parent = ts::node_parent(node);
@@ -2052,15 +2058,41 @@ fn void C3Fmt.process_node(
 			self.close_brace();
 		case "faultdef_declaration":
 			uint start_row = node.start_point().row;
+			bool has_body = false;
 			for (uint i = 0; i < ts::node_child_count(node); ++i)
 			{
 				TSNode child = ts::node_child(node, i);
-				if (child.type() == "faultdef")
+				if (is_fault_keyword(child.type()))
 				{
 					start_row = child.start_point().row;
-					break;
 				}
+				if (child.type() == "excuse_body") has_body = true;
 			}
+
+			// `excuse { A, B }` / `faultset { A, B }`
+			if (has_body)
+			{
+				for (uint i = 0; i < ts::node_child_count(node); ++i)
+				{
+					TSNode child = ts::node_child(node, i);
+					String type = child.type();
+					switch
+					{
+						case type == "excuse_body":
+							self.process_node(child);
+							self.buf.newline();
+						case child.is_comment():
+							self.buf.space();
+							self.buf.inline_comment(child.get_text(self.source_code).trim_right());
+						case ts::node_is_named(child):
+							self.process_node(child);
+						default:
+							self.buf.text(child.get_text(self.source_code));
+					}
+				}
+				return;
+			}
+
 			bool is_multi = start_row != node.end_point().row;
 			usz id = 0;
 			bool has_const = false;
@@ -2075,14 +2107,15 @@ fn void C3Fmt.process_node(
 					continue;
 				}
 
-				if (type == "faultdef")
+				if (is_fault_keyword(type))
 				{
-					self.buf.text("faultdef");
+					self.buf.text(type);
 					if (is_multi)
 					{
 						self.buf.newline();
 						self.indent();
-						id = self.begin_wrap_group(WRAP_PRIO_FAULTDEF);
+						// Already one-per-line: keep it that way so the output is stable.
+						id = self.begin_wrap_group(WRAP_PRIO_FAULTDEF, force_wrap: true);
 					}
 					else
 					{
@@ -2106,7 +2139,7 @@ fn void C3Fmt.process_node(
 				{
 					// Avoid space after faultdef if is_multi
 					// AND avoid space after a line comment (which already broke the line)
-					if (!(ts::node_child(node, i - 1).type() == "faultdef" && is_multi)
+					if (!(is_fault_keyword(ts::node_child(node, i - 1).type()) && is_multi)
 						&& ts::node_child(node, i - 1).type() != "line_comment")
 					{
 						self.buf.space();
@@ -2140,6 +2173,63 @@ fn void C3Fmt.process_node(
 				{
 					self.buf.text(child.get_text(self.source_code));
 				}
+			}
+		case "excuse_body":
+			// One fault per line, keeping doc comments, attributes, trailing comments and blank lines.
+			self.open_brace();
+			bool line_open = false;
+			TSNode prev;
+			bool has_prev = false;
+			for (uint i = 0; i < ts::node_child_count(node); ++i)
+			{
+				TSNode child = ts::node_child(node, i);
+				String type = child.type();
+
+				if (type == "{") continue;
+				if (type == "}")
+				{
+					if (line_open) self.buf.newline();
+					self.close_brace();
+					break;
+				}
+
+				bool trailing = has_prev && child.start_point_row() == prev.end_point_row();
+				bool starts_entry = type == "doc_comment"
+					|| (type == "const_ident" && !(has_prev && prev.type() == "doc_comment"))
+					|| (child.is_comment() && !trailing);
+
+				if (starts_entry)
+				{
+					if (line_open) self.buf.newline();
+					if (has_prev)
+					{
+						int blank = (int)child.start_point_row() - (int)prev.end_point_row() - 1;
+						blank = min(blank, (int)self.config.max_blank_line_between_statements);
+						for (int j = 0; j < blank; ++j) self.buf.newline();
+					}
+				}
+
+				switch
+				{
+					case child.is_comment():
+						if (trailing) self.buf.space();
+						self.buf.inline_comment(child.get_text(self.source_code).trim_right());
+						line_open = true;
+					case type == "doc_comment":
+						self.process_node(child);
+						line_open = false;
+					case type == "attributes":
+						self.buf.space();
+						self.process_node(child);
+					case type == ",":
+						self.buf.text(",");
+					default:
+						self.buf.text(child.get_text(self.source_code));
+						line_open = true;
+				}
+
+				prev = child;
+				has_prev = true;
 			}
 		case "attrdef_declaration":
 			self.process_composite(

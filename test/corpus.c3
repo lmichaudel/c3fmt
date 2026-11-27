@@ -279,3 +279,8 @@ fn void doc_code_block() @test
 {
 	test("doc_code_block", "test/corpus/doc_code_block.c3", "test/corpus/doc_code_block_f.c3");
 }
+
+fn void excuse() @test
+{
+	test("excuse", "test/corpus/excuse.c3", "test/corpus/excuse_f.c3");
+}
