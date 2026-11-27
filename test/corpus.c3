@@ -316,3 +316,15 @@ fn void string_concat_align_wrap_tabs() @test
 	conf.align_string_concat = true;
 	test("string_concat_align_wrap_tabs", "test/corpus/string_concat_align_wrap.c3", "test/corpus/string_concat_align_wrap_tabs_f.c3", conf);
 }
+
+fn void switch_align() @test
+{
+	test("switch_align", "test/corpus/switch_align.c3", "test/corpus/switch_align_f.c3");
+}
+
+fn void switch_align_disabled() @test
+{
+	Config conf = c3fmt::default_config();
+	conf.align_case_bodies = false;
+	test("switch_align_disabled", "test/corpus/switch_align.c3", "test/corpus/switch_align_noalign_f.c3", conf);
+}

@@ -26,6 +26,9 @@ struct C3Fmt
 
 	usz disabled_start_byte;
 	sz disabled_start_buf_len;
+
+	// Column the next one-line case body aligns to (0 = none), see case_align_col.
+	usz pending_case_align;
 }
 
 fn C3Fmt? new(String source_code, Config config)
@@ -1155,6 +1158,10 @@ fn void C3Fmt.process_uncanny_scope(
 	bool is_single_line = node.start_point_row() == node.end_point_row();
 	sz start_idx = self.buf.len();
 
+	// Only meant for this case: clear it so nested switches don't inherit it.
+	usz case_align = self.pending_case_align;
+	self.pending_case_align = 0;
+
 	bool entered_scope = false;
 	uint entered_scope_id;
 
@@ -1190,6 +1197,9 @@ fn void C3Fmt.process_uncanny_scope(
 			{
 				entered_scope = true;
 				entered_scope_id = i;
+
+				// Pads to the aligned column; collapse_single_line then turns the newline into one space.
+				if (case_align > 0 && is_single_line) self.buf.push(token::align(case_align));
 
 				// Check for trailing comment
 				if (i < ts::node_child_count(node) - 1)
@@ -1272,102 +1282,6 @@ fn void C3Fmt.process_uncanny_scope(
 	}
 	self.dedent();
 	if (is_single_line) self.collapse_single_line(start_idx);
-}
-
-<*
- A special function for ct case stmt.
- @param node : "The processed node"
-*>
-fn void C3Fmt.process_ct_case_stmt(&self, TSNode node)
-{
-	bool nl_appended = false;
-
-	for (uint i = 0; i < ts::node_child_count(node); ++i)
-	{
-		TSNode child = ts::node_child(node, i);
-		String type = child.type();
-
-		if (i > 0 && type != ":" && !child.is_comment()
-			&& child.type() != "ct_stmt_body")
-		{
-			self.buf.space();
-		}
-
-		if (child.is_comment())
-		{
-			if (child.type() == "block_comment")
-			{
-				self.process_block_comment(child);
-			}
-			if (child.type() == "line_comment")
-			{
-				if (i == ts::node_child_count(node) - 1)
-				{
-					io::eprintfn("Found an inline comment as last child?");
-					unreachable();
-				}
-
-				if (!nl_appended
-					&& ts::same_line(
-						ts::node_child(node, i - 1),
-						child
-					)) // as trailing
-				{
-					for (uint k = 0; k < self.config.spaces_before_trailing_comment; ++k) {
-						self.buf.space();
-					}
-					self.process_line_comment(child, is_trailing: true);
-					self.buf.newline();
-					nl_appended = true;
-				}
-
-				else // as comment in body
-				{
-					if (!nl_appended)
-					{
-						self.buf.newline();
-					}
-
-					self.indent();
-					self.process_line_comment(child);
-					self.buf.newline();
-					self.dedent();
-
-					nl_appended = true;
-				}
-
-			}
-		}
-		else
-		{
-			if (ts::node_is_named(child))
-			{
-				if (child.type() == "ct_stmt_body")
-				{
-					if (!nl_appended)
-					{
-						self.buf.newline();
-					}
-					self.indent();
-					self.process_node(child);
-					self.dedent();
-				}
-				else
-				{
-					self.process_node(child);
-				}
-			}
-			else
-			{
-				self.buf.text(child.get_text(self.source_code));
-			}
-		}
-	}
-
-	if (!node.has_child_of_type("ct_stmt_body") && !nl_appended)
-	{
-		self.buf.newline();
-	}
 }
 
 fn void C3Fmt.process_asm_block_stmt(&self, TSNode node)
@@ -1775,11 +1689,121 @@ fn void C3Fmt.collapse_single_line(&self, sz start_idx)
 		}
 	}
 
+	// Drop the space left by the final newline, so a trailing comment attached
+	// afterwards doesn't end up with an extra space.
+	if (last_was_space && write_idx > start_idx) write_idx--;
+
 	while (self.buf.len() > write_idx)
 	{
 		(void)self.buf.pop();
 	}
 	self.buf.push(token::newline());
+}
+
+const usz CASE_ALIGN_MAX_PADDING = 32;
+
+<* A `case`/`default`/`$case`/`$default` whose label and body fit on one line. *>
+fn bool is_one_line_case(TSNode node)
+{
+	if (ts::node_is_null(node)) return false;
+	String type = node.type();
+	if (type != "case_stmt" && type != "default_stmt" && type != "ct_case_stmt") return false;
+	if (node.start_point_row() != node.end_point_row()) return false;
+
+	bool after_colon = false;
+	for (uint i = 0; i < ts::node_child_count(node); ++i)
+	{
+		TSNode child = ts::node_child(node, i);
+		if (child.type() == ":")
+		{
+			after_colon = true;
+		}
+		else if (after_colon && ts::node_is_named(child) && !child.is_comment())
+		{
+			return true;
+		}
+	}
+	return false; // empty label (fallthrough)
+}
+
+<*
+ The one-line case right before/after `node` on the adjacent line, skipping a
+ trailing comment sharing a case's line. Null when the run of one-liners ends.
+*>
+fn TSNode adjacent_one_line_case(TSNode node, bool forward)
+{
+	TSNode other = forward ? ts::node_next_named_sibling(node) : ts::node_prev_named_sibling(node);
+	if (!ts::node_is_null(other) && other.is_comment())
+	{
+		// Only a trailing comment (same line as the case before it) can be skipped.
+		TSNode owner = forward ? node : ts::node_prev_named_sibling(other);
+		if (ts::node_is_null(owner) || other.start_point_row() != owner.end_point_row()) return (TSNode){};
+		other = forward ? ts::node_next_named_sibling(other) : owner;
+	}
+	if (!is_one_line_case(other)) return (TSNode){};
+
+	TSNode first = forward ? node : other;
+	TSNode second = forward ? other : node;
+	if (second.start_point_row() != first.end_point_row() + 1) return (TSNode){};
+	return other;
+}
+
+<* Formatted width of a case label, up to and including its `:`. *>
+fn usz C3Fmt.case_label_width(&self, TSNode node)
+{
+	sz start = self.buf.len();
+	usz start_col = self.current_column();
+	for (uint i = 0; i < ts::node_child_count(node); ++i)
+	{
+		TSNode child = ts::node_child(node, i);
+		if (i > 0 && child.type() != ":") self.buf.space();
+		if (ts::node_is_named(child))
+		{
+			self.process_node(child);
+		}
+		else
+		{
+			self.buf.text(child.get_text(self.source_code));
+		}
+		if (child.type() == ":") break;
+	}
+	usz width = self.current_column() - start_col;
+	while (self.buf.len() > start) (void)self.pop_token();
+	return width;
+}
+
+<*
+ Column right after the widest label of the run of consecutive one-line cases
+ containing `node`, so their bodies line up. 0 when there's nothing to align.
+*>
+fn usz C3Fmt.case_align_col(&self, TSNode node)
+{
+	if (!self.config.align_case_bodies || !is_one_line_case(node)) return 0;
+
+	usz max_width = self.case_label_width(node);
+	usz min_width = max_width;
+	uint count = 1;
+	foreach (bool forward : { false, true })
+	{
+		TSNode cur = node;
+		while (true)
+		{
+			TSNode other = adjacent_one_line_case(cur, forward);
+			if (ts::node_is_null(other)) break;
+			usz width = self.case_label_width(other);
+			max_width = max(max_width, width);
+			min_width = min(min_width, width);
+			count++;
+			cur = other;
+		}
+	}
+	if (count < 2) return 0;
+	// One very long label would push every body far right: leave such runs alone.
+	// 32 is the largest gap found in hand-aligned runs of the c3 stdlib.
+	if (max_width - min_width > CASE_ALIGN_MAX_PADDING) return 0;
+
+	usz col = self.current_column() + max_width;
+	return col > 80 ? 0 : col; // same cap as assignment alignment
 }
 
 <*
@@ -2763,8 +2787,8 @@ fn void C3Fmt.process_node(
 			self.process_compound(node);
 			self.close_brace();
 		case "case_stmt":
-			self.process_uncanny_scope(node, ":");
 		case "default_stmt":
+			self.pending_case_align = self.case_align_col(node);
 			self.process_uncanny_scope(node, ":");
 		case "case_range":
 			self.process_sequence(node);
@@ -2841,7 +2865,9 @@ fn void C3Fmt.process_node(
 		case "ct_switch_cond":
 			self.process_composite(node, skip_space_type: { "," },);
 		case "ct_case_stmt":
-			self.process_ct_case_stmt(node);
+			// Same layout rules as runtime `case` (#35).
+			self.pending_case_align = self.case_align_col(node);
+			self.process_uncanny_scope(node, ":");
 
 		/* ======================================== */
 		/* COMMENTS */

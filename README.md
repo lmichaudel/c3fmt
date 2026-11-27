@@ -61,6 +61,7 @@ You can look at [.c3fmt](.c3fmt) for the default configuration.
 | `spaces_before_trailing_comment` | The number of space inserted before trailing comments | `1` |
 | `align_assignments` | Align `=` and `=>` in consecutive declarations/assignments. | `true` |
 | `align_comments` | Align trailing comments in consecutive lines. | `true` |
+| `align_case_bodies` | Align the bodies of consecutive one-line `case`/`$case` labels. | `true` |
 | `align_string_concat` | Align wrapped adjacent string literals under the first literal's column (otherwise indent one level). | `false` |
 
 ## Building
