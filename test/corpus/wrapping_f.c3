@@ -60,7 +60,8 @@ fn void wrap_assignment_expr()
 	Handler handler      = item.handler;
 	bool paused          = (state.flags & SAMPLE_FLAG_DISABLED) != 0;
 	bool ready           = !state.error_code;
-	ulong total_count    = ready ? compute_total_count(context, state, item)
+	ulong total_count    = ready
+		? compute_total_count(context, state, item)
 		: 0;
 	bool should_continue = ready && !paused && (long)item.interval > 0
 		&& total_count <= (ulong)item.remaining_count;
@@ -73,7 +74,8 @@ fn void wrap_assignment_expr_stable()
 	Handler handler      = item.handler;
 	bool paused          = (state.flags & SAMPLE_FLAG_DISABLED) != 0;
 	bool ready           = !state.error_code;
-	ulong total_count    = ready ? compute_total_count(context, state, item)
+	ulong total_count    = ready
+		? compute_total_count(context, state, item)
 		: 0;
 	bool should_continue = ready && !paused && (long)item.interval > 0
 		&& total_count <= (ulong)item.remaining_count;

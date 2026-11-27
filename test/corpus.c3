@@ -284,3 +284,8 @@ fn void excuse() @test
 {
 	test("excuse", "test/corpus/excuse.c3", "test/corpus/excuse_f.c3");
 }
+
+fn void ternary_wrap() @test
+{
+	test("ternary_wrap", "test/corpus/ternary_wrap.c3", "test/corpus/ternary_wrap_f.c3");
+}

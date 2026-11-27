@@ -2393,10 +2393,35 @@ fn void C3Fmt.process_node(
 			// Reuse the enclosing chain's group_id, otherwise create a new group.
 			expr_id = expr_id ?: self.begin_wrap_group(WRAP_PRIO_COND_EXPR);
 
-			self.process_composite(node, add_wrap_point_fn: fn (String type, String field, usz id)
+			bool is_chain_root = false;
+			for (uint i = 0; i < ts::node_child_count(node); ++i)
 			{
-				return type == ":" ? { .indent = 1, .group_id = id } : NO_WRAP~;
-			}, group_id: expr_id);
+				TSNode child = ts::node_child(node, i);
+				String field = child.field_name();
+				if (child.type() == "ternary_expr" && (field == "alternative" || field == "consequence"))
+				{
+					is_chain_root = true;
+					break;
+				}
+			}
+
+			if (is_chained || is_chain_root)
+			{
+				// Chains break before each `:` only, keeping `cond ? value` together on each line.
+				self.process_composite(node, add_wrap_point_fn: fn (String type, String field, usz id)
+				{
+					return type == ":" ? { .indent = 1, .group_id = id } : NO_WRAP~;
+				}, group_id: expr_id);
+			}
+			else
+			{
+				// A single ternary breaks before both `?` and `:`. Since COND_EXPR has a higher
+				// priority than BINARY_EXPR, the condition stays on one line when possible.
+				self.process_composite(node, add_wrap_point_fn: fn (String type, String field, usz id)
+				{
+					return type == "?" || type == ":" ? { .indent = 1, .group_id = id } : NO_WRAP~;
+				}, group_id: expr_id);
+			}
 		case "maybe_deref_expr":
 			self.process_sequence(node);
 		case "binary_expr":
