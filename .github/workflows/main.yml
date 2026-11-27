@@ -101,6 +101,19 @@ jobs:
           fi
           build/c3fmt c3/lib/std/collections/ > /dev/null
 
+      - name: Check --stdout/--stdin match -i (#54, #55)
+        run: |
+          mkdir -p _io_check && cd _io_check
+          printf 'module demo;\n\nfn void f()\n{\n}\n' > in.c3
+          cp in.c3 inplace.c3
+          ../build/c3fmt --default -i inplace.c3
+          ../build/c3fmt --default --stdout in.c3 > stdout.c3
+          ../build/c3fmt --default --stdin < in.c3 > stdin.c3
+          cmp inplace.c3 stdout.c3 || { echo "::error::--stdout output differs from -i"; od -c stdout.c3 | tail -3; exit 1; }
+          cmp inplace.c3 stdin.c3  || { echo "::error::--stdin output differs from -i"; od -c stdin.c3 | tail -3; exit 1; }
+          ../build/c3fmt --default --check stdout.c3
+          if grep -q $'\r' stdout.c3 stdin.c3; then echo "::error::CR found in stdout output"; exit 1; fi
+
       - name: Check binary version matches tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

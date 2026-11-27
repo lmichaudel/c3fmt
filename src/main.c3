@@ -106,8 +106,23 @@ fn void format_worker(void* arg)
 	}
 }
 
+<*
+ On Windows, stdin/stdout default to text mode, which turns "\n" into "\r\n"
+ on write (and back on read). Switch them to binary mode so --stdin/--stdout
+ produce the same bytes as -i.
+*>
+fn void set_binary_stdio()
+{
+	$if env::WIN32:
+		const int O_BINARY = 0x8000;
+		win32::_setmode(libc::fileno(libc::stdin()), O_BINARY);
+		win32::_setmode(libc::fileno(libc::stdout()), O_BINARY);
+	$endif
+}
+
 fn int main(String[] args)
 {
+	set_binary_stdio();
 	Context ctx;
 	if (catch err = ctx.print_mu.init())
 	{
@@ -230,7 +245,7 @@ fn int main(String[] args)
 			return 1;
 		}
 
-		io::printfn("%s", formatted);
+		io::print(formatted);
 		return 0;
 	}
 
@@ -387,7 +402,7 @@ fn void? format_file(String path, Config config, Context* ctx)
 					return exc~;
 				}
 			case cli_options.stdout:
-				io::printfn("%s", formatted);
+				io::print(formatted);
 			case cli_options.check:
 				if (content != formatted)
 				{
