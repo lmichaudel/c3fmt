@@ -12,6 +12,7 @@ enum TokenKind
 	WRAP_POINT,
 	INLINE_COMMENT,
 	ALIGN,
+	ANCHOR,
 }
 
 struct WrapPoint
@@ -29,6 +30,10 @@ struct Token
 
 	WrapPoint wrap_point;
 	usz align_col;
+	// ALIGN: when non-zero, align to the column of the ANCHOR with this id
+	// (resolved by the printer once the line's final layout is known).
+	// ANCHOR: its id.
+	usz anchor_id;
 }
 
 fn Token eof()
@@ -84,6 +89,25 @@ fn Token align(usz col)
 	return (Token) { .kind = ALIGN, .align_col = col };
 }
 
+<*
+ Zero-width marker recording a column that later ALIGN tokens can refer to.
+ @param id : "Non-zero identifier, shared with the matching align_to tokens."
+*>
+fn Token anchor(usz id)
+{
+	return (Token) { .kind = ANCHOR, .anchor_id = id };
+}
+
+<*
+ Align to the column where the ANCHOR with the same id is printed.
+ @param id : "Identifier of the anchor."
+ @param fallback_col : "Column used until the anchor's position is known."
+*>
+fn Token align_to(usz id, usz fallback_col)
+{
+	return (Token) { .kind = ALIGN, .align_col = fallback_col, .anchor_id = id };
+}
+
 fn bool Token.is(&self, TokenKind kind)
 {
 	return self.kind == kind;
@@ -107,6 +131,7 @@ fn usz Token.len(&self)
 		case INLINE_COMMENT:
 			return self.str.len;
 		case ALIGN:
+		case ANCHOR:
 			return 0;
 	}
 }
@@ -131,6 +156,7 @@ fn String Token.print(&self)
 		case DEDENT:
 			return "";
 		case ALIGN:
+		case ANCHOR:
 			return "";
 	}
 }
@@ -336,6 +362,34 @@ fn void dbg(Token[] tokens) @feat(DEBUG)
 	}
 }
 
+<*
+ Point each anchored ALIGN at the column its ANCHOR has in this line.
+ print_line runs again on every piece a wrap produces, so the innermost
+ line holding the anchor sets the final column, after all enclosing wraps.
+*>
+fn void C3Fmt.resolve_anchors(&self, Token[] tokens, usz indent_level)
+{
+	usz col = indent_level * (self.config.use_tabs ? self.config.tab_size : self.config.indent_width);
+	foreach (i, token : tokens)
+	{
+		switch (token.kind)
+		{
+			case ANCHOR:
+				for (usz j = (usz)i + 1; j < tokens.len; ++j)
+				{
+					if (tokens[j].kind == ALIGN && tokens[j].anchor_id == token.anchor_id)
+					{
+						tokens[j].align_col = col;
+					}
+				}
+			case ALIGN:
+				if (token.align_col > col) col = token.align_col;
+			default:
+				col += token.len();
+		}
+	}
+}
+
 fn void C3Fmt.print_line(&self, Token[] tokens, usz indent_level)
 {
 	$if $feat(DEBUG):
@@ -353,6 +407,8 @@ fn void C3Fmt.print_line(&self, Token[] tokens, usz indent_level)
 		self.dstr_buf.append('\n');
 		return;
 	}
+
+	self.resolve_anchors(tokens, indent_level);
 
 	usz line_length = self.calculate_line_length(tokens, indent_level);
 	usz highest_priority = 0;

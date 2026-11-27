@@ -1056,8 +1056,11 @@ fn void C3Fmt.process_concat_literals(&self, TSNode node)
 
 	// When aligning, continuation literals line up under the first literal's
 	// column; otherwise they hang one indent level below.
+	// The first literal's final column is only known once enclosing wraps (e.g. after a
+	// call's `(`) are applied, so mark it with an anchor the printer resolves.
 	bool align = self.config.align_string_concat;
 	usz align_col = align ? self.current_column() : 0;
+	if (align) self.buf.push(token::anchor(id));
 
 	for (uint i = 0; i < ts::node_child_count(node); ++i)
 	{
@@ -1069,7 +1072,7 @@ fn void C3Fmt.process_concat_literals(&self, TSNode node)
 			self.buf.wrap_point({ .indent = align ? 0 : 1, .group_id = id });
 			if (align)
 			{
-				self.buf.push(token::align(align_col));
+				self.buf.push(token::align_to(id, align_col));
 			}
 		}
 

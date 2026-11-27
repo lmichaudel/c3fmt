@@ -301,3 +301,18 @@ fn void defer_catch_knr() @test
 	conf.brace_style = K_AND_R;
 	test("defer_catch_knr", "test/corpus/defer_catch.c3", "test/corpus/defer_catch_knr_f.c3", conf);
 }
+
+fn void string_concat_align_wrap() @test
+{
+	Config conf = c3fmt::default_config();
+	conf.use_tabs = false;
+	conf.align_string_concat = true;
+	test("string_concat_align_wrap", "test/corpus/string_concat_align_wrap.c3", "test/corpus/string_concat_align_wrap_f.c3", conf);
+}
+
+fn void string_concat_align_wrap_tabs() @test
+{
+	Config conf = c3fmt::default_config();
+	conf.align_string_concat = true;
+	test("string_concat_align_wrap_tabs", "test/corpus/string_concat_align_wrap.c3", "test/corpus/string_concat_align_wrap_tabs_f.c3", conf);
+}
