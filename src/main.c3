@@ -178,7 +178,7 @@ fn int main(String[] args)
 	if (version_asked)
 	{
 		io::printfn("c3fmt version:     \t%s", env::PROJECT_VERSION);
-		io::printfn("target c3c version:\t0.8.6");
+		io::printfn("target c3c version:\t0.8.7");
 		return 0;
 	}
 

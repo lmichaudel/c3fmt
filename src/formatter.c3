@@ -2804,8 +2804,6 @@ fn void C3Fmt.process_node(
 			self.process_concat_literals(node);
 
 		case "lengthof":
-		case "$eval":
-		case "$stringify":
 		case "$reflect":
 			self.process_composite(node);
 		case "ct_expr":
