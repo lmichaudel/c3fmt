@@ -78,6 +78,14 @@ jobs:
         working-directory: test/stdlib
         run: c3c build -vv
 
+      - name: Set version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sed -i.bak -E "s/\"version\": *\"[^\"]*\"/\"version\": \"$VERSION\"/" project.json
+          rm -f project.json.bak
+          grep -q "\"version\": \"$VERSION\"" project.json || { echo "::error::Failed to set version $VERSION in project.json"; exit 1; }
+
       - name: Setup static build (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -92,6 +100,14 @@ jobs:
             c3c build c3fmt -vv -O3 -g0
           fi
           build/c3fmt c3/lib/std/collections/ > /dev/null
+
+      - name: Check binary version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ACTUAL=$(build/c3fmt --version | grep -E '^c3fmt version:' | awk '{print $NF}' | tr -d '\r')
+          [ "$ACTUAL" = "$VERSION" ] || { echo "::error::Binary reports version '$ACTUAL' but tag is $GITHUB_REF_NAME"; exit 1; }
+          echo "Binary version $ACTUAL matches tag"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
