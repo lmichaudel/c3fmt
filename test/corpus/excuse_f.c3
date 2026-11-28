@@ -42,3 +42,9 @@ excuse
 	LONG_FAULT_NAME_NUMBER_TWO,
 	LONG_FAULT_NAME_NUMBER_THREE,
 	LONG_FAULT_NAME_NUMBER_FOUR;
+
+<* Why nothing came back. *>
+excuse GONE, LATE;
+
+<* Doc before faultdef. *>
+faultdef MISSING;

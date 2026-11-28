@@ -21,3 +21,9 @@ faultset { A_ONE, B_TWO }
 excuse A, B;
 faultset C, D;
 excuse LONG_FAULT_NAME_NUMBER_ONE, LONG_FAULT_NAME_NUMBER_TWO, LONG_FAULT_NAME_NUMBER_THREE, LONG_FAULT_NAME_NUMBER_FOUR;
+
+<* Why nothing came back. *>
+excuse GONE, LATE;
+
+<* Doc before faultdef. *>
+faultdef MISSING;
