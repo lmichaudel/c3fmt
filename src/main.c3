@@ -52,6 +52,7 @@ struct Context
 	Config config;
 	Mutex print_mu;
 	bool has_mismatch;
+	bool has_error; // a file could not be read, formatted or written
 }
 
 faultdef CONFIG_NOT_FOUND;
@@ -100,9 +101,13 @@ struct FormatTask
 fn void format_worker(void* arg)
 {
 	FormatTask* task = (FormatTask*)arg;
-	if (catch exc = format_file(task.path, task.config, task.ctx))
+	// format_file already printed the reason; only record the failure for the exit code.
+	if (catch format_file(task.path, task.config, task.ctx))
 	{
-		io::eprintfn("Error: could not format file %s: %s.", task.path, exc);
+		Mutex.@in_lock(&task.ctx.print_mu)
+		{
+			task.ctx.has_error = true;
+		};
 	}
 }
 
@@ -262,6 +267,7 @@ fn int main(String[] args)
 
 	ctx.config = config;
 	ctx.has_mismatch = false;
+	ctx.has_error = false;
 
 	FileList files;
 	files.init(mem, 512);
@@ -296,7 +302,7 @@ fn int main(String[] args)
 	}
 	pool.destroy();
 
-	return ctx.has_mismatch ? 1 : 0;
+	return ctx.has_mismatch || ctx.has_error ? 1 : 0;
 }
 
 fn void fast_scan(String entry, FileList* files)

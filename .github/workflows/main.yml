@@ -114,6 +114,22 @@ jobs:
           ../build/c3fmt --default --check stdout.c3
           if grep -q $'\r' stdout.c3 stdin.c3; then echo "::error::CR found in stdout output"; exit 1; fi
 
+      - name: Check exit code and message on unparsable files (#56)
+        run: |
+          mkdir -p _err_check && cd _err_check
+          printf 'module m;\nfn void broken( {\n' > broken.c3
+          for mode in --check -i --stdout; do
+            set +e
+            ../build/c3fmt --default $mode broken.c3 > out.txt 2> err.txt
+            code=$?
+            set -e
+            [ "$code" -ne 0 ] || { echo "::error::c3fmt $mode exited 0 on an unparsable file"; exit 1; }
+            count=$(grep -c "could not format file" err.txt || true)
+            [ "$count" -eq 1 ] || { echo "::error::c3fmt $mode printed the error $count times"; cat err.txt; exit 1; }
+          done
+          printf 'module m;\n\nfn void ok()\n{\n}' > ok.c3
+          ../build/c3fmt --default --check ok.c3
+
       - name: Check binary version matches tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
