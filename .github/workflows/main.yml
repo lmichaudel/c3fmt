@@ -43,11 +43,44 @@ jobs:
       #   with:
       #     version: nightly
 
-      - name: Setup MSVC developer environment
-        if: runner.os == 'Windows'
+      - name: Setup MSVC developer environment (x64)
+        if: runner.os == 'Windows' && runner.arch != 'ARM64'
         uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
-          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          arch: x64
+
+      # MSVC 14.52 on windows-11-arm triggers an LLVM TinyPtrVector
+      # assertion (actions/runner-images#15329). Pin 14.51, as c3c CI does
+      # (c3lang/c3c@fafd028).
+      - name: Install MSVC 14.51 ARM64 toolset
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -property installationPath
+          if (-not $vsPath) { throw "Visual Studio installation not found" }
+          $install = Start-Process -FilePath $installer -ArgumentList @(
+            "modify",
+            "--installPath", "`"$vsPath`"",
+            "--add", "Microsoft.VisualStudio.Component.VC.14.51.ARM64",
+            "--quiet",
+            "--norestart"
+          ) -Wait -PassThru
+          if ($install.ExitCode -notin 0, 3010) {
+            throw "Visual Studio Installer failed with exit code $($install.ExitCode)"
+          }
+          $toolset = Get-ChildItem "$vsPath\VC\Tools\MSVC\14.51.*" -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $toolset) { throw "MSVC 14.51 was not installed" }
+          Write-Host "Installed MSVC toolset $($toolset.Name)"
+
+      - name: Setup MSVC developer environment (ARM64)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: arm64
+          toolset: "14.51"
 
       - name: Build c3c with debug symbols
         run: |
