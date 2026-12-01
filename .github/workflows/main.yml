@@ -86,10 +86,11 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/c3lang/c3c.git _c3c_src
           cd _c3c_src
-          # Pinned: c3c master after this breaks the Windows aarch64 MSVC build.
+          # Pinned to the c3c commit and LLVM artifact of the last green build;
+          # llvm_23.1.6 breaks the Windows aarch64 build.
           git checkout d2b6096ff638083c4262c14098d3d0c1f2581b79
 
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG=llvm_23.1.5
           cmake --build build -j
           C3_OUT="$PWD/build"
 
