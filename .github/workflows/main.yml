@@ -86,7 +86,8 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/c3lang/c3c.git _c3c_src
           cd _c3c_src
-          # git checkout b8bcba0b22e88b55495016ce59d405e5d76f950a
+          # Pinned: c3c master after this breaks the Windows aarch64 MSVC build.
+          git checkout d2b6096ff638083c4262c14098d3d0c1f2581b79
 
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON
           cmake --build build -j
@@ -204,3 +205,5 @@ jobs:
           artifacts: "dist/*"
           generateReleaseNotes: true
           allowUpdates: true
+          omitBodyDuringUpdate: true
+          omitNameDuringUpdate: true
