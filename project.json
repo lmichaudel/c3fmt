@@ -54,5 +54,6 @@
     }
   },
   "cpu": "generic",
+  "x86cpu": "baseline",
   "opt": "O1"
 }
