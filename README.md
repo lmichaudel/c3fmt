@@ -27,6 +27,7 @@ Options:
 --stdin-filepath=<path>  - File path hint for stdin mode (used to find .c3fmt config).
 --stdout                 - Output result to stdout.
 --config=<path>          - Specify a config file.
+--style=<style>          - Formatting style: file (default), default, or inline '{key: value, ...}'.
 --default                - Force default config.
 --check                  - Finish with error if files are not formatted.
 ```
@@ -43,6 +44,18 @@ bool y = false;
 ## Configuration
 
 `c3fmt` will try to find a `.c3fmt` configuration file inside the working directory. You can also pass your own path to `c3fmt` using the `--config` flag, or force the default configuration with `--default`.
+
+Like `clang-format`, the style can also be chosen with `--style`:
+
+| Style | Meaning |
+| --- | --- |
+| `file` | Default. Use `.c3fmt` (searched upward from each file), or the file given with `--config`. |
+| `default` | Use the built-in defaults, same as `--default`. |
+| `{key: value, ...}` | Inline options on top of the defaults; no `.c3fmt` is read. Can't be combined with `--config`. |
+
+```bash
+c3fmt --style="{use_tabs: false, indent_width: 2, brace_style: K&R}" src/
+```
 
 You can look at [.c3fmt](.c3fmt) for the default configuration.
 
