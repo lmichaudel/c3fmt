@@ -41,6 +41,7 @@ struct CLIOptions
 	bool stdin;
 	String stdin_filepath;
 	String config;
+	String style;
 	bool force_default_config;
 	bool check;
 }
@@ -82,9 +83,15 @@ fn Config? find_config(String start) @local => @pool()
 	return CONFIG_NOT_FOUND~;
 }
 
+<* True when the config comes from a .c3fmt file (`--style=file`, the default). *>
+fn bool style_is_file() @local
+{
+	return cli_options.style == "" || cli_options.style == "file";
+}
+
 fn Config resolve_config_for_file(String path, Config default_config) @local
 {
-	if (cli_options.config != "" || cli_options.force_default_config)
+	if (!style_is_file() || cli_options.config != "" || cli_options.force_default_config)
 	{
 		return default_config;
 	}
@@ -147,6 +154,7 @@ fn int main(String[] args)
 		      "stdin-filepath", "File path hint for stdin mode (used to find .c3fmt config).", &cli_options.stdin_filepath,
 		      "stdout",         "Output result to stdout.", &cli_options.stdout,
 		"c",  "config",         "Specify a config file.", &cli_options.config,
+		      "style",          "Formatting style: file (default), default, or inline '{key: value, ...}'.", &cli_options.style,
 		      "default",        "Force default config.", &cli_options.force_default_config,
 		      "check",          "Finish with error if files are not formatted.", &cli_options.check,
 		&positional_files
@@ -187,8 +195,43 @@ fn int main(String[] args)
 		return 0;
 	}
 
+	if (!style_is_file() && cli_options.config != "")
+	{
+		io::eprintfn("c3fmt: '--config' can only be used with '--style=file'.");
+		return 1;
+	}
+	if (!style_is_file() && cli_options.style != "default" && cli_options.force_default_config)
+	{
+		io::eprintfn("c3fmt: '--default' can't be combined with '--style=%s'.", cli_options.style);
+		return 1;
+	}
+
 	Config config = c3fmt::default_config();
-	if (cli_options.config != "")
+	if (cli_options.style == "default")
+	{
+		// Built-in defaults, no .c3fmt lookup.
+	}
+	else if (!style_is_file())
+	{
+		if (!cli_options.style.trim().starts_with("{"))
+		{
+			io::eprintfn(
+				"c3fmt: Unknown style '%s'. Expected file, default, or '{key: value, ...}'.",
+				cli_options.style
+			);
+			return 1;
+		}
+
+		Config? parsed = c3fmt::parse_inline_style(cli_options.style);
+		if (catch err = parsed)
+		{
+			io::eprintfn("Error with style '%s' (%s)", cli_options.style, err);
+			return 1;
+		}
+
+		config = parsed;
+	}
+	else if (cli_options.config != "")
 	{
 		Config? parsed = c3fmt::parse_from_file(cli_options.config);
 

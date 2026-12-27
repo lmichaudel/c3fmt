@@ -67,6 +67,77 @@ fn bool? String.to_bool(self)
 	return INVALID_CONFIG~;
 }
 
+<*
+ Apply a single `key: value` option on top of `conf`.
+ @param conf : "Configuration to update."
+ @param key : "Option name, e.g. `indent_width`."
+ @param val : "Option value, e.g. `2`."
+*>
+fn void? apply_option(Config* conf, String key, String val)
+{
+	switch (key)
+	{
+		case "use_tabs":
+			conf.use_tabs = val.to_bool()!;
+		case "tab_size":
+			conf.tab_size = (uint)val.to_int()!;
+		case "indent_width":
+			conf.indent_width = (uint)val.to_int()!;
+
+		case "max_blank_line_between_statements":
+			conf.max_blank_line_between_statements = (uint)val.to_int()!;
+		case "max_line_length":
+			conf.max_line_length = (uint)val.to_int()!;
+
+		case "brace_style":
+			if (val == "ALLMAN")
+			{
+				conf.brace_style = ALLMAN;
+			}
+			else if (val == "K&R")
+			{
+				conf.brace_style = K_AND_R;
+				conf.else_on_newline = false;
+			}
+			else if (val == "C_K&R" || val =="LINUX") {
+				conf.brace_style = C_KR;
+			}
+			else
+			{
+				return INVALID_CONFIG~;
+			}
+		case "else_on_newline":
+			conf.else_on_newline = val.to_bool()!;
+		case "newline_at_eof":
+			conf.newline_at_eof = val.to_bool()!;
+		case "spaces_before_trailing_comment":
+			conf.spaces_before_trailing_comment = (uint)val.to_int()!;
+		case "align_assignments":
+			conf.align_assignments = val.to_bool()!;
+		case "align_comments":
+			conf.align_comments = val.to_bool()!;
+		case "align_case_bodies":
+			conf.align_case_bodies = val.to_bool()!;
+		case "align_string_concat":
+			conf.align_string_concat = val.to_bool()!;
+
+		default:
+			return INVALID_CONFIG~;
+	}
+}
+
+<*
+ Split a `key: value` entry and apply it on top of `conf`.
+ @param conf : "Configuration to update."
+ @param entry : "A trimmed, non-empty `key: value` entry."
+*>
+fn void? apply_entry(Config* conf, String entry) @local => @pool()
+{
+	String[] vals = entry.split(tmem, ":");
+	if (vals.len != 2) return INVALID_CONFIG~;
+	apply_option(conf, vals[0].trim(), vals[1].trim())!;
+}
+
 fn Config? parse_from_file(String file_path) => @pool()
 {
 	Config conf = default_config();
@@ -84,69 +155,43 @@ fn Config? parse_from_file(String file_path) => @pool()
 			continue;
 		}
 
-		String[] vals = line.split(tmem, ":");
-
-		if (vals.len != 2)
+		if (catch err = apply_entry(&conf, line))
 		{
 			io::eprintfn("Invalid line :");
 			io::eprintfn("%s", raw_line);
-			return INVALID_CONFIG~;
-		}
-
-		String key = vals[0].trim();
-		String val = vals[1].trim();
-
-		switch (key)
-		{
-			case "use_tabs":
-				conf.use_tabs = val.to_bool()!;
-			case "tab_size":
-				conf.tab_size = (uint)val.to_int()!;
-			case "indent_width":
-				conf.indent_width = (uint)val.to_int()!;
-
-			case "max_blank_line_between_statements":
-				conf.max_blank_line_between_statements = (uint)val.to_int()!;
-			case "max_line_length":
-				conf.max_line_length = (uint)val.to_int()!;
-
-			case "brace_style":
-				if (val == "ALLMAN")
-				{
-					conf.brace_style = ALLMAN;
-				}
-				else if (val == "K&R")
-				{
-					conf.brace_style = K_AND_R;
-					conf.else_on_newline = false;
-				}
-				else if (val == "C_K&R" || val =="LINUX") {
-					conf.brace_style = C_KR;
-				}
-				else
-				{
-					return INVALID_CONFIG~;
-				}
-			case "else_on_newline":
-				conf.else_on_newline = val.to_bool()!;
-			case "newline_at_eof":
-				conf.newline_at_eof = val.to_bool()!;
-			case "spaces_before_trailing_comment":
-				conf.spaces_before_trailing_comment = (uint)val.to_int()!;
-			case "align_assignments":
-				conf.align_assignments = val.to_bool()!;
-			case "align_comments":
-				conf.align_comments = val.to_bool()!;
-			case "align_case_bodies":
-				conf.align_case_bodies = val.to_bool()!;
-			case "align_string_concat":
-				conf.align_string_concat = val.to_bool()!;
-
-			default:
-				return INVALID_CONFIG~;
+			return err~;
 		}
 	}
 
 	return conf;
 }
 
+<*
+ Parse an inline style in the clang-format flavour: `{key: value, key: value}`.
+ Options are applied on top of the default configuration.
+ @param style : "The inline style, braces included."
+*>
+fn Config? parse_inline_style(String style) => @pool()
+{
+	Config conf = default_config();
+
+	String body = style.trim();
+	if (body.len < 2 || body[0] != '{' || body[^1] != '}')
+	{
+		return INVALID_CONFIG~;
+	}
+
+	foreach (raw_entry : body[1:body.len - 2].split(tmem, ","))
+	{
+		String entry = raw_entry.trim();
+		if (entry == "") continue;
+
+		if (catch err = apply_entry(&conf, entry))
+		{
+			io::eprintfn("Invalid style option '%s'", entry);
+			return err~;
+		}
+	}
+
+	return conf;
+}

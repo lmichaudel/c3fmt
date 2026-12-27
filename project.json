@@ -7,7 +7,7 @@
   "authors":  [ "Lucas Michaudel <lucas.michaudel@gmail.com>" ],
   "version": "dev",
   "sources":  [ "src/**" ],
-  "test-sources":  [ "test/corpus.c3", "test/stdlib.c3", "test/stability.c3" ],
+  "test-sources":  [ "test/corpus.c3", "test/stdlib.c3", "test/stability.c3", "test/config.c3" ],
   "build-dir": "build",
   "output": "build",
   "exec-dir": "scripts",
